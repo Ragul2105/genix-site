@@ -1,0 +1,31 @@
+# Local development only: Postgres (stands in for Neon) and Mailpit (catches every email the site sends).
+#   docker compose up -d
+#   Postgres: postgres://genix:genix@localhost:5433/genix
+#   Mailpit inbox: http://localhost:8025 (SMTP on localhost:1025)
+name: genix
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: genix
+      POSTGRES_PASSWORD: genix
+      POSTGRES_DB: genix
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - genix-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U genix -d genix"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  genix-db:

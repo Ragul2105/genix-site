@@ -38,9 +38,9 @@ export const revealCss = `
 }
 `;
 
-/** Runs in <head> before first paint. Skips motion for reduced-motion users; never leaves content hidden if JS stalls. */
+/** Runs in <head> before first paint. Skips motion for reduced-motion users and for /admin (no Reveal there); never leaves content hidden if JS stalls. */
 export const revealBootScript = `(function(){try{
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+if(location.pathname.indexOf('/admin')===0||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 var h=document.documentElement;h.classList.add('js-reveal','intro');
 setTimeout(function(){h.classList.remove('intro')},2500);
 setTimeout(function(){if(!window.__revealReady)h.classList.remove('js-reveal')},3500);
