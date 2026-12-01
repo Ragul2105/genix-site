@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "./db";
 import { requireAdmin } from "./auth";
 import { adminUsers, emailLog, enquiries, notifyRecipients, type Enquiry } from "./schema";
@@ -10,7 +10,21 @@ export const PAGE_SIZE = 25;
 
 export type { Enquiry };
 
-export type Filters = { q: string; status: string; source: string; page: number };
+/** List orders, as "<column>-<direction>". The first is the default. */
+export const SORTS = {
+  "received-desc": "Newest first",
+  "received-asc": "Oldest first",
+  "name-asc": "Name A–Z",
+  "name-desc": "Name Z–A",
+  "status-asc": "Status: New → Closed",
+  "status-desc": "Status: Closed → New",
+  "form-asc": "Form: Contact first",
+  "form-desc": "Form: Enrolment first",
+} as const;
+export type Sort = keyof typeof SORTS;
+export const DEFAULT_SORT: Sort = "received-desc";
+
+export type Filters = { q: string; status: string; source: string; sort: Sort; page: number };
 
 export function parseFilters(sp: Record<string, string | string[] | undefined>): Filters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
@@ -19,6 +33,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     q: one("q").trim().slice(0, 100),
     status: isKey(STATUSES, one("status")) ? one("status") : "",
     source: isKey(SOURCES, one("source")) ? one("source") : "",
+    sort: isKey(SORTS, one("sort")) ? (one("sort") as Sort) : DEFAULT_SORT,
     page,
   };
 }
@@ -32,7 +47,21 @@ function where(f: Filters): SQL | undefined {
   );
 }
 
-const newestFirst = [desc(enquiries.createdAt), desc(enquiries.id)];
+/** Statuses in workflow order, not alphabetical. */
+const statusRank = sql`array_position(array[${sql.raw(Object.keys(STATUSES).map((k) => `'${k}'`).join(","))}]::text[], ${enquiries.status})`;
+const SORT_KEYS: Record<string, (AnyColumn | SQL)[]> = {
+  received: [enquiries.createdAt],
+  name: [sql`lower(${enquiries.name})`],
+  status: [statusRank, enquiries.createdAt],
+  form: [enquiries.source, enquiries.interest, enquiries.type, enquiries.createdAt],
+};
+
+/** ORDER BY for a sort, with the id last so rows never swap places between pages. */
+function orderBy(sort: Sort) {
+  const [key, dir] = sort.split("-");
+  const by = dir === "asc" ? asc : desc;
+  return [...SORT_KEYS[key].map((c) => by(c)), by(enquiries.id)];
+}
 
 export async function listEnquiries(f: Filters) {
   await requireAdmin();
@@ -46,7 +75,7 @@ export async function listEnquiries(f: Filters) {
       })
       .from(enquiries)
       .where(w)
-      .orderBy(...newestFirst)
+      .orderBy(...orderBy(f.sort))
       .limit(PAGE_SIZE)
       .offset((f.page - 1) * PAGE_SIZE),
     db().$count(enquiries, w),
@@ -57,7 +86,7 @@ export async function listEnquiries(f: Filters) {
 /** Every matching enquiry, for the CSV export. */
 export async function exportEnquiries(f: Filters) {
   await requireAdmin();
-  return db().select().from(enquiries).where(where(f)).orderBy(...newestFirst);
+  return db().select().from(enquiries).where(where(f)).orderBy(...orderBy(f.sort));
 }
 
 const countWhere = (cond: SQL) => sql<number>`count(*) filter (where ${cond})`.mapWith(Number);

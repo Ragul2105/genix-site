@@ -102,6 +102,13 @@ a.kpi:hover{border-color:#B9C6DA}
 .tbl tbody tr{position:relative}
 .tbl .who span,.tbl .when span{display:block;color:var(--muted);font-size:13px}
 .tbl .when{white-space:nowrap}
+.tbl .c-sno{width:1%;white-space:nowrap;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.tbl th .th-sort{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;position:relative;z-index:1}
+.tbl th .th-sort span{font-size:10px;opacity:.45}
+.tbl th .th-sort:hover{color:var(--ink)}
+.tbl th .th-sort.on{color:var(--ink)}
+.tbl th .th-sort.on span{opacity:1}
+.tbl th .th-sort:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
 .tbl tr.is-new .who a::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--s-new);margin-right:8px;vertical-align:1px}
 .empty{padding:48px 24px;text-align:center}
 .empty b{display:block;font-size:16px;margin-bottom:6px}
@@ -185,6 +192,7 @@ a.kpi:hover{border-color:#B9C6DA}
   .tbl td{padding:2px 0;border:0}
   .tbl td.c-status{margin-top:6px}
   .tbl td.c-phone{display:none}
+  .tbl td.c-sno{display:none}
   .facts-dl{grid-template-columns:1fr}
   .facts-dl dt{padding-bottom:0;border:0}
   .facts-dl dd{padding-top:2px}
