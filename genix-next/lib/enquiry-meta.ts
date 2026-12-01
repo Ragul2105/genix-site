@@ -24,6 +24,20 @@ export const STATUSES = {
   closed: "Closed",
 } as const;
 
+/** List orders, as "<column>-<direction>". The first is the default. */
+export const SORTS = {
+  "received-desc": "Newest first",
+  "received-asc": "Oldest first",
+  "name-asc": "Name A–Z",
+  "name-desc": "Name Z–A",
+  "status-asc": "Status: New → Closed",
+  "status-desc": "Status: Closed → New",
+  "form-asc": "Form: Contact first",
+  "form-desc": "Form: Enrolment first",
+} as const;
+export type Sort = keyof typeof SORTS;
+export const DEFAULT_SORT: Sort = "received-desc";
+
 export type Source = keyof typeof SOURCES;
 export type Status = keyof typeof STATUSES;
 

@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, ilike, or, sql, type AnyColumn, type SQL } f
 import { db } from "./db";
 import { requireAdmin } from "./auth";
 import { adminUsers, emailLog, enquiries, notifyRecipients, type Enquiry } from "./schema";
-import { STATUSES, SOURCES, isKey, type Status } from "@/lib/enquiry-meta";
+import { DEFAULT_SORT, SORTS, STATUSES, SOURCES, isKey, type Sort, type Status } from "@/lib/enquiry-meta";
 
 /** Admin reads. Each exported function checks the session itself (Data Access Layer), so no caller can skip it. */
 
@@ -10,19 +10,7 @@ export const PAGE_SIZE = 25;
 
 export type { Enquiry };
 
-/** List orders, as "<column>-<direction>". The first is the default. */
-export const SORTS = {
-  "received-desc": "Newest first",
-  "received-asc": "Oldest first",
-  "name-asc": "Name A–Z",
-  "name-desc": "Name Z–A",
-  "status-asc": "Status: New → Closed",
-  "status-desc": "Status: Closed → New",
-  "form-asc": "Form: Contact first",
-  "form-desc": "Form: Enrolment first",
-} as const;
-export type Sort = keyof typeof SORTS;
-export const DEFAULT_SORT: Sort = "received-desc";
+export { SORTS, DEFAULT_SORT, type Sort };
 
 export type Filters = { q: string; status: string; source: string; sort: Sort; page: number };
 

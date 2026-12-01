@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { DEFAULT_SORT, PAGE_SIZE, SORTS, enquiryStats, listEnquiries, parseFilters, type Filters, type Sort } from "@/lib/server/enquiries";
+import { DEFAULT_SORT, PAGE_SIZE, enquiryStats, listEnquiries, parseFilters, type Filters, type Sort } from "@/lib/server/enquiries";
 import { SOURCES, STATUSES, label, topic } from "@/lib/enquiry-meta";
 import { fmtDate, fmtTime } from "@/lib/admin-format";
+import { FilterBar } from "../_components/FilterBar";
 
 export const metadata: Metadata = { title: "Enquiries" };
 
@@ -69,37 +70,7 @@ async function Enquiries({ searchParams }: Pick<PageProps<"/admin">, "searchPara
         <Link className="kpi" href="/admin"><span>All time</span><b>{stats.total}</b></Link>
       </div>
 
-      {/* keyed on the filters so the fields show the current ones after in-app navigation (header sort, KPI links) */}
-      <form key={qs({ ...f, page: 1 })} className="filters" method="get" action="/admin" role="search">
-        <div className="f-q">
-          <label htmlFor="q">Search</label>
-          <input id="q" name="q" type="search" defaultValue={f.q} placeholder="Name, email, phone or message" />
-        </div>
-        <div className="f-sel">
-          <label htmlFor="status">Status</label>
-          <select id="status" name="status" defaultValue={f.status}>
-            <option value="">Any status</option>
-            {Object.entries(STATUSES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
-        <div className="f-sel">
-          <label htmlFor="source">Form</label>
-          <select id="source" name="source" defaultValue={f.source}>
-            <option value="">Both forms</option>
-            {Object.entries(SOURCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
-        <div className="f-sel">
-          <label htmlFor="sort">Sort by</label>
-          <select id="sort" name="sort" defaultValue={f.sort}>
-            {Object.entries(SORTS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
-        <div className="f-btns">
-          <button className="ab pri" type="submit">Filter</button>
-          {(filtered || f.sort !== DEFAULT_SORT) && <Link className="ab ghost" href="/admin">Clear</Link>}
-        </div>
-      </form>
+      <FilterBar initial={{ q: f.q, status: f.status, source: f.source, sort: f.sort }} />
 
       <div className="tbl-wrap">
         {rows.length ? (
