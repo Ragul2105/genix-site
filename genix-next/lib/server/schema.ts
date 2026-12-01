@@ -15,6 +15,7 @@ const inList = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${
 // Keep in step with the keys in lib/enquiry-meta.ts.
 export const ENQUIRY_SOURCES = ["enrol", "contact"] as const;
 export const ENQUIRY_STATUSES = ["new", "contacted", "trial_booked", "enrolled", "closed"] as const;
+// "autoreply" is no longer sent; it stays so log entries from before that change still read correctly.
 export const EMAIL_KINDS = ["autoreply", "notify"] as const;
 export const EMAIL_STATUSES = ["sent", "failed", "skipped"] as const;
 
@@ -53,7 +54,7 @@ export const enquiries = pgTable("enquiries", {
 }, (t) => [
   index("enquiries_created_at_idx").on(t.createdAt.desc()),
   index("enquiries_status_idx").on(t.status),
-  // the automatic-reply throttle looks up recent enquiries by address
+  // enquiries from one address, newest first
   index("enquiries_email_idx").on(sql`lower(${t.email})`, t.createdAt.desc()),
   check("enquiries_source_check", sql`${t.source} in ${inList(ENQUIRY_SOURCES)}`),
   check("enquiries_status_check", sql`${t.status} in ${inList(ENQUIRY_STATUSES)}`),

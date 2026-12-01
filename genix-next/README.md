@@ -37,8 +37,9 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Admin and enquiry emails
 
-Every enrol and contact form submission is saved to Postgres and can be read at `/admin`. Each one also triggers two
-emails: a thank-you to the person who enquired, and a notification to the addresses listed in **Admin → Settings**.
+Every enrol and contact form submission is saved to Postgres and can be read at `/admin`. Each one also sends a
+notification email to the addresses listed in **Admin → Settings**; replying to it answers the person who enquired.
+The person who enquired gets no automatic email.
 
 ### Local setup
 
@@ -65,6 +66,10 @@ Running `admin:create` again for an existing email resets that admin's password.
 3. In Brevo, authenticate the sending domain (Senders, domains & dedicated IPs > Domains: add the DKIM and DMARC
    records it shows to the domain's DNS) and use an address on that domain as `MAIL_FROM`. Without this, Brevo
    rejects the sender or the emails land in spam. The free plan allows 300 emails a day.
+
+The server functions run in Singapore (`sin1`, set in `vercel.json`) because the Neon database is there. Every admin
+page queries the database, so running them anywhere else adds a long round trip to each query. If the database
+moves, move the region with it.
 
 ### Database changes (Drizzle)
 

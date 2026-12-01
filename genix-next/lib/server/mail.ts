@@ -1,11 +1,12 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { emailLog, enquiries, notifyRecipients, type Enquiry } from "./schema";
 import { INTERESTS, SOURCES, TYPES, label, topic } from "@/lib/enquiry-meta";
 
 /**
- * Automatic emails for each new enquiry, sent over SMTP so any provider works:
+ * The team notification for each new enquiry, sent over SMTP so any provider works. The person who filled in the
+ * form gets no automatic email; the team answers them directly (the notification's reply-to is their address).
  *  - locally: Mailpit from docker-compose.yml (SMTP_HOST=localhost, SMTP_PORT=1025, inbox at http://localhost:8025)
  *  - production: Brevo (smtp-relay.brevo.com, port 587, user = Brevo SMTP login, password = Brevo SMTP key).
  * Every send, failure or skip is written to email_log and shown on the enquiry in the admin.
@@ -78,94 +79,37 @@ ${rows.map(([k, v]) => `<tr><td style="padding:8px 12px 8px 0;border-bottom:1px 
   return { subject, html, text };
 }
 
-/**
- * Deliberately fixed wording: only the first name and the chosen course are filled in, never the message, so the
- * form can't be used to send arbitrary text to someone else's address.
- */
-function autoReplyMessage(e: Enquiry, siteUrl: string) {
-  const first = oneLine(e.name, 40).split(" ")[0] || "there";
-  const enrol = e.source === "enrol";
-  const what = enrol
-    ? e.interest && e.interest !== "unsure" && e.interest !== "trial" ? `the ${label(INTERESTS, e.interest)}` : "our QA training"
-    : null;
-  const lines = enrol
-    ? [
-        e.interest === "trial"
-          ? "Thank you for asking for a free trial session. We have received your request and a member of our team will contact you soon to arrange it."
-          : `Thank you for your interest in ${what}. We have received your enquiry and a member of our team will be in touch soon.`,
-        "In the meantime, you can see what each course covers on our programme page:",
-      ]
-    : [
-        "Thank you for contacting Genix Solutions. We have received your message and will get back to you soon.",
-        "In the meantime, you can find out more about our training and testing services on our website:",
-      ];
-  const link = enrol ? `${siteUrl}/programme` : siteUrl;
-  const subject = enrol ? "We've received your enquiry | Genix Solutions" : "We've received your message | Genix Solutions";
-  const html = layout(
-    `Hi ${first},`,
-    `${lines.map((l) => `<p style="margin:0 0 14px">${esc(l)}</p>`).join("\n")}
-<p style="margin:0 0 22px"><a href="${esc(link)}" style="color:#2563EB">${esc(link.replace(/^https?:\/\//, ""))}</a></p>
-<p style="margin:0">Genix Solutions</p>`,
-    "You are receiving this because this email address was entered on a form on the Genix Solutions website. If that wasn't you, you can ignore this email.",
-  );
-  const text = `Hi ${first},\n\n${lines.join("\n\n")}\n${link}\n\nGenix Solutions\n\n--\nYou are receiving this because this email address was entered on a form on the Genix Solutions website. If that wasn't you, you can ignore this email.`;
-  return { subject, html, text };
-}
-
 type Kind = (typeof emailLog.$inferInsert)["kind"];
 type Outcome = (typeof emailLog.$inferInsert)["status"];
 async function log(enquiryId: number, kind: Kind, recipient: string, status: Outcome, detail = "") {
   await db().insert(emailLog).values({ enquiryId, kind, recipient, status, detail: detail.slice(0, 500) });
 }
 
-/**
- * Throttle: at most one automatic reply per address every 10 minutes. Looks at earlier enquiries rather than sent
- * emails: an enquiry is saved before the visitor gets a response, so two quick submissions can't both slip through
- * while the first reply is still being sent.
- */
-async function enquiredRecently(e: Enquiry) {
-  const [row] = await db()
-    .select({ id: enquiries.id })
-    .from(enquiries)
-    .where(and(
-      sql`lower(${enquiries.email}) = lower(${e.email})`,
-      lt(enquiries.id, e.id),
-      gt(enquiries.createdAt, new Date(e.createdAt.getTime() - 10 * 60_000)),
-    ))
-    .limit(1);
-  return Boolean(row);
-}
-
-/** Sends the team notification and the auto-reply for one enquiry. Never throws: outcomes go to email_log. */
+/** Sends the team notification for one enquiry. Never throws: the outcome goes to email_log. */
 export async function sendEnquiryEmails(enquiryId: number, baseUrl: string) {
   try {
     const [e] = await db().select().from(enquiries).where(eq(enquiries.id, enquiryId));
     if (!e) return;
-    const siteUrl = (process.env.SITE_URL || baseUrl).replace(/\/+$/, "");
-    const from = process.env.MAIL_FROM;
-    const smtp = mailer();
     const recipients = (await db().select({ email: notifyRecipients.email }).from(notifyRecipients).orderBy(notifyRecipients.id))
       .map((r) => r.email);
+    if (!recipients.length) return log(enquiryId, "notify", "(none)", "skipped", "No notification addresses are set in Settings.");
 
-    const send = async (kind: Kind, to: string, msg: { subject: string; html: string; text: string }, replyTo?: string) => {
-      if (!smtp || !from) return log(enquiryId, kind, to, "skipped", "Email is not configured (SMTP_HOST / MAIL_FROM).");
-      try {
-        await smtp.sendMail({
-          from, to, replyTo: replyTo || process.env.MAIL_REPLY_TO || undefined, ...msg,
-          headers: { "Auto-Submitted": kind === "autoreply" ? "auto-replied" : "auto-generated" },
-        });
-        await log(enquiryId, kind, to, "sent");
-      } catch (err) {
-        console.error(`[mail] ${kind} for enquiry ${enquiryId} failed`, err);
-        await log(enquiryId, kind, to, "failed", err instanceof Error ? err.message : String(err));
-      }
-    };
+    const to = recipients.join(", ");
+    const from = process.env.MAIL_FROM;
+    const smtp = mailer();
+    if (!smtp || !from) return log(enquiryId, "notify", to, "skipped", "Email is not configured (SMTP_HOST / MAIL_FROM).");
 
-    if (recipients.length) await send("notify", recipients.join(", "), notifyMessage(e, `${siteUrl}/admin/enquiries/${e.id}`), e.email);
-    else await log(enquiryId, "notify", "(none)", "skipped", "No notification addresses are set in Settings.");
-
-    if (await enquiredRecently(e)) await log(enquiryId, "autoreply", e.email, "skipped", "This address already sent an enquiry in the last 10 minutes and got an automatic reply then.");
-    else await send("autoreply", e.email, autoReplyMessage(e, siteUrl));
+    const siteUrl = (process.env.SITE_URL || baseUrl).replace(/\/+$/, "");
+    try {
+      await smtp.sendMail({
+        from, to, replyTo: e.email, ...notifyMessage(e, `${siteUrl}/admin/enquiries/${e.id}`),
+        headers: { "Auto-Submitted": "auto-generated" },
+      });
+      await log(enquiryId, "notify", to, "sent");
+    } catch (err) {
+      console.error(`[mail] notification for enquiry ${enquiryId} failed`, err);
+      await log(enquiryId, "notify", to, "failed", err instanceof Error ? err.message : String(err));
+    }
   } catch (err) {
     console.error(`[mail] could not process emails for enquiry ${enquiryId}`, err);
   }
